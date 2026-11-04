@@ -85,6 +85,14 @@ The installer asks before it creates one file outside your home directory: `/etc
 
 The prebuilt Rust binary is built on Debian 13 (glibc 2.39 or newer). On an older system the installer detects that, skips it and you can use the Python window or `--build-rust`.
 
+**Update:** run the same quick-install command again. It replaces the program files with the latest release and keeps your key, your VPN apps list and your settings. To install an exact version instead of the latest, use that tag's installer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sirdree/mullvad-per-app-vpn/v0.1.1/install.sh | bash -s -- --version v0.1.1
+```
+
+Close the windows before updating so the new version is the one that opens.
+
 ## First use
 
 1. Open **Mullvad VPN** from your application menu (there is a Rust and a Python entry), or run `vpn-ns-qt`.
