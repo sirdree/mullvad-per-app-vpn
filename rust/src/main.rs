@@ -12,6 +12,10 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const REPO_URL: &str = "https://github.com/sirdree/mullvad-per-app-vpn";
+const COFFEE_URL: &str = ""; // put the "Buy me a coffee" link here; the button is hidden while this is empty
+
 const GREEN: Color32 = Color32::from_rgb(70, 180, 100);
 const AMBER: Color32 = Color32::from_rgb(214, 158, 46);
 const RED: Color32 = Color32::from_rgb(220, 80, 70);
@@ -257,6 +261,15 @@ fn launch_supervised(script: &PathBuf, name: &str) -> Result<String, String> {
     res
 }
 
+fn open_url(url: &str) {
+    let url = url.to_string();
+    thread::spawn(move || {
+        if let Ok(mut c) = Command::new("xdg-open").arg(&url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+            let _ = c.wait();
+        }
+    });
+}
+
 fn run_script(script: &PathBuf, args: &[&str]) -> Result<String, String> {
     match Command::new(script).args(args).output() {
         Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).trim().to_string()),
@@ -305,6 +318,7 @@ struct App {
     key_prompted: bool,
     kd: KeyDialog,
     apps: AppsDialog,
+    about_open: bool,
     by_host: HashMap<String, Relay>,
     load_error: Option<String>,
     query: String,
@@ -351,6 +365,7 @@ impl App {
             key_prompted: false,
             kd: KeyDialog::default(),
             apps: AppsDialog::default(),
+            about_open: false,
             by_host: HashMap::new(),
             load_error: None,
             query: String::new(),
@@ -374,6 +389,7 @@ impl App {
         match std::env::var("VPN_NS_GUI_OPEN").as_deref() {
             Ok("apps") => app.apps.open = true,
             Ok("key") => app.kd.open = true,
+            Ok("about") => app.about_open = true,
             _ => {}
         }
 
@@ -1189,9 +1205,17 @@ impl eframe::App for App {
             }
         }
 
+        let mut open_about = false;
         egui::TopBottomPanel::bottom("bottom").show(ctx, |ui| {
             ui.add_space(3.0);
             ui.horizontal(|ui| {
+                let ver = ui
+                    .add(egui::Button::new(RichText::new(format!("v{VERSION}")).weak()).frame(false))
+                    .on_hover_text("About this program")
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if ver.clicked() {
+                    open_about = true;
+                }
                 if let Some(e) = &self.load_error {
                     ui.label(RichText::new(format!("Server list: {e}")).color(RED));
                 } else if !self.status.is_empty() {
@@ -1204,6 +1228,48 @@ impl eframe::App for App {
             });
             ui.add_space(3.0);
         });
+
+        if open_about {
+            self.about_open = true;
+        }
+        if self.about_open {
+            let mut open = true;
+            egui::Window::new("About")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(420.0)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label(RichText::new(format!("mullvad-per-app-vpn  v{VERSION} (Rust)")).heading());
+                    ui.add_space(4.0);
+                    ui.label("Use Mullvad VPN for only the apps you choose and keep everything else on your normal connection. Pick a country, city or server with one click; the VPN apps switch live without a restart.");
+                    ui.add_space(6.0);
+                    ui.label("Author: sirdree");
+                    ui.horizontal(|ui| {
+                        ui.label("Source code, help and issues:");
+                        if ui.link(REPO_URL.trim_start_matches("https://")).on_hover_text(REPO_URL).clicked() {
+                            open_url(REPO_URL);
+                        }
+                    });
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("MIT license. Unofficial community project, not affiliated with Mullvad VPN AB.").weak());
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if !COFFEE_URL.is_empty() && ui.button("Buy me a coffee").clicked() {
+                            open_url(COFFEE_URL);
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Close").clicked() {
+                                self.about_open = false;
+                            }
+                        });
+                    });
+                });
+            if !open {
+                self.about_open = false;
+            }
+        }
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

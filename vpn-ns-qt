@@ -15,8 +15,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QProcess, QSettings, QSize, Qt, QTimer
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QIcon, QKeySequence, QPixmap, QShortcut
+from PyQt6.QtCore import QProcess, QSettings, QSize, Qt, QTimer, QUrl
+from PyQt6.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame,
                              QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
                              QPushButton, QScrollArea, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -25,6 +25,9 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = Path(os.environ.get("VPN_NS", HERE / "vpn-ns"))
 FLAGS = next((d for d in (HERE / "flags", HERE / "rust" / "flags", HERE / "vpn-ns-picker" / "flags") if d.is_dir()), HERE / "flags")
 SERVERS = Path.home() / ".config/vpn-ns/servers.json"
+VERSION = "0.2.0"   # keep equal to VERSION in vpn-ns and version in rust/Cargo.toml (tools/make-release.sh checks)
+REPO_URL = "https://github.com/sirdree/mullvad-per-app-vpn"
+COFFEE_URL = ""   # put the "Buy me a coffee" link here; the button is hidden while this is empty
 
 GREEN = QColor(70, 180, 100)
 AMBER = QColor(214, 158, 46)
@@ -437,6 +440,40 @@ class AppsDialog(QDialog):
         self.main.run(["apps", "add", *fields], done)
 
 
+class AboutDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("About")
+        lay = QVBoxLayout(self)
+        title = QLabel(f"<h2>mullvad-per-app-vpn <small>v{VERSION} (Python)</small></h2>")
+        desc = QLabel("Use Mullvad VPN for only the apps you choose and keep everything else on your normal connection. "
+                      "Pick a country, city or server with one click; the VPN apps switch live without a restart.")
+        desc.setWordWrap(True)
+        info = QLabel(f'Author: sirdree<br>Source code, help and issues: <a href="{REPO_URL}">{REPO_URL.split("//", 1)[1]}</a>')
+        info.setTextFormat(Qt.TextFormat.RichText)
+        info.setOpenExternalLinks(True)
+        foot = QLabel("MIT license. Unofficial community project, not affiliated with Mullvad VPN AB.")
+        foot.setWordWrap(True)
+        foot.setStyleSheet("color: gray;")
+        lay.addWidget(title)
+        lay.addWidget(desc)
+        lay.addSpacing(6)
+        lay.addWidget(info)
+        buttons = QHBoxLayout()
+        if COFFEE_URL:
+            coffee = QPushButton("Buy me a coffee")
+            coffee.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(COFFEE_URL)))
+            buttons.addWidget(coffee)
+        buttons.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        buttons.addWidget(close)
+        lay.addSpacing(6)
+        lay.addWidget(foot)
+        lay.addLayout(buttons)
+        self.setFixedWidth(460)
+
+
 class Main(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -527,6 +564,13 @@ class Main(QMainWindow):
         # --- status bar
         self.msg = QLabel()
         self.count = QLabel()
+        self.btn_ver = QPushButton(f"v{VERSION}")
+        self.btn_ver.setFlat(True)
+        self.btn_ver.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ver.setToolTip("About this program")
+        self.btn_ver.setStyleSheet("color: gray; border: none; padding: 0 8px 0 2px;")
+        self.btn_ver.clicked.connect(lambda: AboutDialog(self).exec())
+        self.statusBar().addWidget(self.btn_ver)
         self.statusBar().addWidget(self.msg, 1)
         self.statusBar().addPermanentWidget(self.count)
 
@@ -566,6 +610,8 @@ class Main(QMainWindow):
             QTimer.singleShot(400, self.open_apps)
         elif opener == "key":
             QTimer.singleShot(400, self.open_key)
+        elif opener == "about":
+            QTimer.singleShot(400, lambda: AboutDialog(self).exec())
         self.poll_timer.start()
         self.age_timer.start()
         self.search.setFocus()

@@ -4,6 +4,7 @@
 # Project: https://github.com/sirdree/mullvad-per-app-vpn  (MIT, unofficial, not affiliated with Mullvad)
 set -euo pipefail
 
+VERSION="0.2.0"
 NS=vpn
 IF=wgvpn
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -35,6 +36,7 @@ Usage: vpn-ns <command>
   browse [file|save|dir] [start]   native file chooser (kdialog or zenity); prints the chosen path
   up [target]             create the namespace and connect (target: de | fr-par | fr-par-wg-001)
   switch <target>         change server/country on the fly (apps keep running)
+  version                 print the version
   down [force]            remove the namespace and tunnel (refuses while apps still run inside, unless 'force')
   status                  tunnel state and the exit IP seen from inside
   list [cc | cc-city]     countries; cities of a country; servers of a city (owned/rented, Gbps)
@@ -645,6 +647,7 @@ DESKTOP
 cmd_launchers() { launchers_apps; launchers_pickers; }
 
 case "${1:-}" in
+  version|--version|-V) echo "vpn-ns $VERSION";;
   init) shift; cmd_key import "$@";;
   key) shift; cmd_key "$@";;
   browse) shift; cmd_browse "$@";;

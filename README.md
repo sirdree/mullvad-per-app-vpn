@@ -45,6 +45,7 @@ Two windows, same features, same engine (the `vpn-ns` script):
 - Country > city > server tree with **flags**, live **search**, one click to connect, "random" button per country/city.
 - Per server: **Mullvad-owned or rented**, hosting provider and **port speed in Gbps**. Filters for "Mullvad-owned only" and a minimum speed.
 - Shows the server you are really connected to (read from the live tunnel), a **Disconnect** button, and an **Update list** button (the list is also refreshed daily).
+- The **version** is shown at the bottom left of both windows (also `vpn-ns version`); click it for the About window with the project link.
 - **Key setup in the window:** checked at every start; import the `.conf` Mullvad gives you, or type the key; stored with permissions `600` in a folder you choose; replace or delete it anytime.
 - **VPN apps list in the window:** add apps from your installed programs or with a custom command, remove them, launch them. Each app gets a menu entry. Browsers get their own profile automatically so they are not merged with a browser instance that is open outside the VPN. If your command already chooses a profile (`-p`, `-P`, `-profile`, `--profile`, `--user-data-dir`, `--profile-directory`) it is kept exactly as you typed it.
 
