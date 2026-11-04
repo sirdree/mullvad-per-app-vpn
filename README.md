@@ -167,6 +167,10 @@ tools/make-release.sh                                                           
 
 The windows are only front ends: all VPN logic is in the `vpn-ns` bash script (with small embedded Python helpers). Test overrides: `VPN_NS_CONF_DIR`, `VPN_NS_DESKTOP_DIR`, `VPN_NS_NO_APPLY=1`.
 
+## Support
+
+The project is free and MIT licensed. If it saves you time and you want to say thanks, you can [buy me a coffee](https://buymeacoffee.com/modlab.win). It is never required, and bug reports and pull requests are just as welcome. The same link is in the About window (click the version at the bottom left).
+
 ## Credits and licenses
 
 - MIT licensed, see [LICENSE](LICENSE).

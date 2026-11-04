@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPO_URL: &str = "https://github.com/sirdree/mullvad-per-app-vpn";
-const COFFEE_URL: &str = ""; // put the "Buy me a coffee" link here; the button is hidden while this is empty
+const COFFEE_URL: &str = "https://buymeacoffee.com/modlab.win"; // the About window shows a support button while this is not empty
 
 const GREEN: Color32 = Color32::from_rgb(70, 180, 100);
 const AMBER: Color32 = Color32::from_rgb(214, 158, 46);

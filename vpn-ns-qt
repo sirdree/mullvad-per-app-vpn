@@ -27,7 +27,7 @@ FLAGS = next((d for d in (HERE / "flags", HERE / "rust" / "flags", HERE / "vpn-n
 SERVERS = Path.home() / ".config/vpn-ns/servers.json"
 VERSION = "0.2.0"   # keep equal to VERSION in vpn-ns and version in rust/Cargo.toml (tools/make-release.sh checks)
 REPO_URL = "https://github.com/sirdree/mullvad-per-app-vpn"
-COFFEE_URL = ""   # put the "Buy me a coffee" link here; the button is hidden while this is empty
+COFFEE_URL = "https://buymeacoffee.com/modlab.win"   # the About window shows a support button while this is not empty
 
 GREEN = QColor(70, 180, 100)
 AMBER = QColor(214, 158, 46)
