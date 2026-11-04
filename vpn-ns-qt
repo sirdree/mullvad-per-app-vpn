@@ -9,7 +9,9 @@ Needs: python3-pyqt6 (apt).
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -348,8 +350,31 @@ class AppsDialog(QDialog):
             self.rows[it["name"]] = (dot, run)
 
     def launch(self, name, title):
-        QProcess.startDetached(str(SCRIPT), ["app", name])
-        self.set_msg(f"Started {title} through the VPN.")
+        log = tempfile.TemporaryFile()   # the app's error output; private (0600) and gone when closed
+        try:
+            proc = subprocess.Popen([str(SCRIPT), "app", name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=log, start_new_session=True)
+        except OSError as e:
+            log.close()
+            self.set_msg(f"Could not start {title}: {e}", error=True)
+            return
+        self.set_msg(f"Starting {title}…")
+
+        def check():   # an app that is still running after a moment, or ended cleanly, started fine
+            code = proc.poll()
+            log.seek(0)
+            lines = [x for x in log.read().decode(errors="replace").splitlines() if x.strip()]
+            log.close()
+            if code is None or code == 0:
+                text, err = f"Started {title} through the VPN.", False
+            else:
+                text, err = f"{title} did not start: {lines[-1] if lines else 'exit code %d' % code}", True
+            try:
+                self.set_msg(text, error=err)
+            except RuntimeError:   # the window was closed meanwhile
+                pass
+
+        QTimer.singleShot(2500, check)
 
     def remove(self, name, button):
         if button.text() != "Really remove?":

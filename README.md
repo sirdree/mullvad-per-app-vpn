@@ -46,7 +46,7 @@ Two windows, same features, same engine (the `vpn-ns` script):
 - Per server: **Mullvad-owned or rented**, hosting provider and **port speed in Gbps**. Filters for "Mullvad-owned only" and a minimum speed.
 - Shows the server you are really connected to (read from the live tunnel), a **Disconnect** button, and an **Update list** button (the list is also refreshed daily).
 - **Key setup in the window:** checked at every start; import the `.conf` Mullvad gives you, or type the key; stored with permissions `600` in a folder you choose; replace or delete it anytime.
-- **VPN apps list in the window:** add apps from your installed programs or with a custom command, remove them, launch them. Each app gets a menu entry. Browsers get their own profile automatically so they are not merged with a browser instance that is open outside the VPN.
+- **VPN apps list in the window:** add apps from your installed programs or with a custom command, remove them, launch them. Each app gets a menu entry. Browsers get their own profile automatically so they are not merged with a browser instance that is open outside the VPN. If your command already chooses a profile (`-p`, `-P`, `-profile`, `--profile`, `--user-data-dir`, `--profile-directory`) it is kept exactly as you typed it.
 
 | Key setup | VPN apps |
 |---|---|
@@ -97,6 +97,12 @@ Check it: open `https://mullvad.net/check` in the VPN app and in your normal bro
 
 Mullvad allows a limited number of devices per account; this program uses one of them (the key you generated).
 
+## Troubleshooting
+
+- **A window says it started the app but nothing opens / the message mentions sudo:** the windows cannot type a password, so passwordless sudo for the network commands must be set up. Run `./install.sh --sudoers` (see Security notes). Since 0.1.1 the window shows the real error instead of "Started".
+- **`chown: ... Operation not permitted` or an app that starts through Firejail does not open:** Firejail is a setuid wrapper and cannot start inside the VPN namespace, because VPN apps run with all privileges dropped. Use the program's real path instead (for example `/usr/bin/firefox`), which runs without the Firejail sandbox. `vpn-ns` now says this instead of passing on Firejail's error. (Running Firejail itself inside the VPN is not supported yet.)
+- **Wrong or unexpected extra options added to a command:** options are only added to browsers whose command does not already select a profile. Check the final command in the VPN apps list; you can edit `~/.config/vpn-ns/apps.conf` by hand.
+
 ## Command line
 
 Everything the windows do is done by the `vpn-ns` script, so you can use it directly:
@@ -128,6 +134,7 @@ Settings live in `~/.config/vpn-ns/` (`mullvad.conf` = your key, `apps.conf` = t
 
 - One namespace means all VPN apps share the same exit at the same time.
 - IPv4 only, single hop, WireGuard port 51820 by default (`VPN_NS_PORT=...` to change). No multihop, no OpenVPN, no DAITA/quantum-resistant tunnels.
+- Apps that start through a Firejail wrapper do not work inside the VPN (see Troubleshooting).
 - Tested on X11 only. The Rust window is built for X11. Wayland-only apps are not passed their Wayland socket yet.
 - The prebuilt binary is x86_64 only; other architectures build from source.
 - The server list comes from Mullvad's public website API (`https://api.mullvad.net/www/relays/wireguard/`). It is not a documented, stable API and could change; then "Update list" will fail until the program is adjusted. The list is cached, so everything keeps working with the last good copy.

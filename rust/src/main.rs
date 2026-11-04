@@ -7,7 +7,7 @@ use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Key, Rect, RichTex
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -215,8 +215,46 @@ enum Msg {
     Current(String),
     Switched(Result<String, String>),
     Disconnected(Result<String, String>),
+    AppLaunched(Result<String, String>),
     Reloaded,
     Updated(Result<(), String>),
+}
+
+// Starts a VPN app and waits a moment: an app that is still running (or ended cleanly) started fine,
+// one that dies at once gets its last error line shown instead of a false "Started".
+fn launch_supervised(script: &PathBuf, name: &str) -> Result<String, String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = std::env::temp_dir().join(format!("vpn-ns-launch-{}-{}.log", std::process::id(), name));
+    let log = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(|e| e.to_string())?;
+    let mut child = Command::new(script)
+        .args(["app", name])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(log))
+        .spawn()
+        .map_err(|e| format!("Could not start {name}: {e}"))?;
+    thread::sleep(Duration::from_millis(2500));
+    let res = match child.try_wait() {
+        Ok(Some(st)) if !st.success() => {
+            let err = std::fs::read_to_string(&path).unwrap_or_default();
+            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").to_string();
+            Err(format!("{name} did not start: {}", if last.is_empty() { format!("exit code {}", st.code().unwrap_or(-1)) } else { last }))
+        }
+        _ => Ok(format!("Started {name} through the VPN.")),
+    };
+    let _ = std::fs::remove_file(&path);
+    if matches!(child.try_wait(), Ok(None)) {
+        thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+    res
 }
 
 fn run_script(script: &PathBuf, args: &[&str]) -> Result<String, String> {
@@ -439,6 +477,14 @@ impl App {
                         self.status_is_error = true;
                     }
                 }
+                Msg::AppLaunched(r) => {
+                    let (text, err) = match r {
+                        Ok(t) => (t, false),
+                        Err(e) => (e, true),
+                    };
+                    self.apps.msg = text;
+                    self.apps.msg_error = err;
+                }
                 Msg::AppsList(v) => {
                     self.apps.items = v;
                     self.apps.inflight = false;
@@ -659,12 +705,13 @@ impl App {
         });
     }
 
-    fn app_launch(&mut self, name: String) {
-        self.apps.msg = format!("Started {name} through the VPN.");
+    fn app_launch(&mut self, ctx: &egui::Context, name: String) {
+        self.apps.msg = format!("Starting {name}…");
         self.apps.msg_error = false;
-        let script = self.script.clone();
+        let (script, tx, ctx) = (self.script.clone(), self.tx.clone(), ctx.clone());
         thread::spawn(move || {
-            let _ = Command::new(&script).args(["app", &name]).status();
+            let _ = tx.send(Msg::AppLaunched(launch_supervised(&script, &name)));
+            ctx.request_repaint();
         });
     }
 
@@ -1259,7 +1306,7 @@ impl eframe::App for App {
             }
         }
         match apps_act {
-            Some(AppsAct::Launch(n)) => self.app_launch(n),
+            Some(AppsAct::Launch(n)) => self.app_launch(ctx, n),
             Some(AppsAct::Remove(n)) => self.apps_run(ctx, vec!["apps".into(), "remove".into(), n]),
             Some(AppsAct::AddInstalled(i)) => {
                 let name: String = i
@@ -1310,4 +1357,33 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native("vpn-ns-gui", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn stub(name: &str, body: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("vpn-ns-test-{}-{}", std::process::id(), name));
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[test]
+    fn launch_reports_the_error_of_an_app_that_dies_at_once() {
+        let s = stub("fail", "echo 'noise' >&2; echo 'vpn-ns: no valid Mullvad key' >&2; exit 1");
+        let r = launch_supervised(&s, "demo");
+        let _ = std::fs::remove_file(&s);
+        assert_eq!(r, Err("demo did not start: vpn-ns: no valid Mullvad key".to_string()));
+    }
+
+    #[test]
+    fn launch_counts_a_running_app_as_started() {
+        let s = stub("run", "sleep 4");
+        let r = launch_supervised(&s, "demo");
+        let _ = std::fs::remove_file(&s);
+        assert_eq!(r, Ok("Started demo through the VPN.".to_string()));
+    }
 }

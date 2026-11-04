@@ -21,6 +21,9 @@ DEFAULT_TARGET="${VPN_NS_DEFAULT:-de}"
 die() { echo "vpn-ns: $*" >&2; exit 1; }
 ns_exists() { [ -e "/run/netns/$NS" ]; }
 in_ns() { sudo ip netns exec "$NS" "$@"; }
+need_sudo() {   # the windows and menu entries have no terminal, so sudo must not ask for a password
+  sudo -n "$(command -v ip)" netns list >/dev/null 2>&1 || die "passwordless sudo for the network commands is not set up (a window cannot type a password): run install.sh --sudoers from the project, or see 'sudoers' in the README"
+}
 
 usage() {
   cat <<EOF
@@ -270,6 +273,7 @@ cmd_browse() {   # native file chooser; prints the chosen path (exit 1 if cancel
 }
 
 cmd_up() {
+  need_sudo
   local ks; ks="$(key_status)"
   case "$ks" in ok\|*) ;; *) die "no valid Mullvad key ($ks): use the app's Key setup or 'vpn-ns key import <file.conf>'";; esac
   local target="${1:-$( [ -s "$LAST" ] && cat "$LAST" || echo "$DEFAULT_TARGET")}"
@@ -303,6 +307,7 @@ apply_relay() {   # hostname ip pubkey
 
 cmd_switch() {
   [ $# -eq 1 ] || die "switch needs a target (country code, city or hostname)"
+  need_sudo
   ns_exists || { cmd_up "$1"; return; }
   apply_relay $(pick_relay "$1")
   echo "$1" > "$LAST"
@@ -310,6 +315,7 @@ cmd_switch() {
 
 cmd_down() {
   ns_exists || { echo "namespace not up"; return; }
+  need_sudo
   local pids; pids="$(sudo ip netns pids "$NS" | tr '\n' ' ')"
   if [ -n "${pids// /}" ] && [ "${1:-}" != force ]; then
     die "apps are still running inside the VPN namespace (pids: $pids): close them first, or use 'vpn-ns down force' (they would lose their connection)"
@@ -405,6 +411,12 @@ cmd_pick() {
 
 cmd_run() {
   [ $# -ge 1 ] || die "run needs a command"
+  local p real=""
+  if p="$(command -v -- "$1" 2>/dev/null)"; then real="$(readlink -f "$p" || true)"; fi
+  if [ "$(basename "${real:-$1}")" = firejail ]; then
+    die "'$1' starts through Firejail, which cannot run inside the VPN namespace (VPN apps run with all privileges dropped). Use the program's real path instead (for example /usr/bin/${1##*/}), which runs without the Firejail sandbox"
+  fi
+  need_sudo
   ns_exists || cmd_up
   in_ns setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups --bounding-set=-all --inh-caps=-all -- \
     env HOME="$HOME" USER="$USER" LOGNAME="$USER" PATH="$PATH" \
@@ -478,10 +490,19 @@ elif mode == "isolate":      # name command  ->  "final command|note"
         print("|The command is empty or has unbalanced quotes.")
         sys.exit(0)
     prof = "{conf}/profiles/" + name
-    if first.startswith(FIREFOX) and "--profile" not in cmd:
-        print("%s --no-remote --profile %s|Started with its own profile, so it does not reuse a Firefox that is open outside the VPN." % (cmd, prof))
-    elif first.startswith(CHROMIUM) and "--user-data-dir" not in cmd:
-        print("%s --user-data-dir=%s|Started with its own profile, so it does not reuse a browser window that is open outside the VPN." % (cmd, prof))
+    low = [a.lower().lstrip("-") for a in shlex.split(cmd)[1:]]
+    kept = "Kept exactly as typed: it already chooses its own profile. If this app is already open outside the VPN, a second start may just reuse that window and stay outside the VPN, so close it first."
+    if first.startswith(FIREFOX):
+        if any(a in ("p", "profile", "profilemanager") or a.startswith(("profile=", "p=")) for a in low):
+            print("%s|%s" % (cmd, kept))
+        else:
+            extra = ("" if "no-remote" in low else " --no-remote") + " --profile " + prof
+            print("%s%s|Started with its own profile, so it does not reuse a Firefox that is open outside the VPN." % (cmd, extra))
+    elif first.startswith(CHROMIUM):
+        if any(a.startswith(("user-data-dir", "profile-directory")) for a in low):
+            print("%s|%s" % (cmd, kept))
+        else:
+            print("%s --user-data-dir=%s|Started with its own profile, so it does not reuse a browser window that is open outside the VPN." % (cmd, prof))
     else:
         print("%s|If this app is already open outside the VPN, a second start may just reuse that window and stay outside the VPN. Close it first, and check the running-in-VPN marker." % cmd)
 elif mode == "parse":        # command conf  ->  NUL separated arguments
